@@ -1,0 +1,8 @@
+
+The project must answer the following questions
+
+1. What is the optimal solar system size for your power consumption
+2. Which solar system size gives the quickest return on investment
+3. Which solar system size gives the largest return on investment
+#4. Represent solar system size vs percent of yearly bill saved
+5. Represent the component costs of the solar system as a pie chart
