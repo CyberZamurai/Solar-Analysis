@@ -100,13 +100,31 @@ class SolarSystem:
 
 class PriceInfo:
     def __init__(self,solarSystem :SolarSystem) -> None:
+        # system related costs
         self.solarSystem = solarSystem
         self.solarSizeCoefficient = round(sum(ELECTRIC_BILL) / self.solarSystem.yearlyProduction,2)
         self.batteryCost = BATTERYPRICE * solarSystem.idealBatterySize
         self.panelCost = PANELPRICE * self.solarSizeCoefficient 
         self.overHeadCost  = (self.panelCost + self.batteryCost)* (OVERHEADPRICE/100)
         self.yearlySaving = round(sum(ELECTRIC_BILL)*ELECTRICITYPRICE,1) 
-        self.totalSystemCost = self.batteryCost + self.panelCost + self.overHeadCost                                                            
+        self.totalSystemCost = round(self.batteryCost + self.panelCost + self.overHeadCost,2)                                                               
+
+        #Return on investment
+        self.breakEvenYears = self.totalSystemCost/self.yearlySaving
+        self.breakEvenMonths = math.ceil((self.breakEvenYears - math.trunc(self.breakEvenYears)) * 12)
+        self.breakEvenYears = math.trunc(self.breakEvenYears)
+
+        batteryLifeSpan = round((MAXBATTERYCYCLES / 365))
+        panelLifeSpan = SOLARPANEL_LIFESPAN
+        self.systemLifeSpan = 0 
+        if batteryLifeSpan > panelLifeSpan:
+            self.systemLifeSpan = panelLifeSpan
+        else:
+            self.systemLifeSpan = batteryLifeSpan
+        # earnings in months
+        self.totalSaving = round((self.systemLifeSpan*self.yearlySaving)-self.totalSystemCost,2)
+        self.returnOnInvestment = round((self.totalSaving/self.totalSystemCost)*100,1)
+
 def analyse_data(data : tuple,priceInfo : PriceInfo):
     figure,ax = plt.subplots(3,1)
     # plot system size (kwh) vs shortfall (%) as a percentage of yearly production
@@ -120,30 +138,16 @@ def analyse_data(data : tuple,priceInfo : PriceInfo):
     print("Your battery size should be",data[-2] * priceInfo.solarSizeCoefficient,'kwh')
     print("The optimal yearly production of your solar system should be",data[0],"kwh")
 
-    breakEvenYears = priceInfo.totalSystemCost/priceInfo.yearlySaving
-    breakEvenMonths = math.ceil((breakEvenYears - math.trunc(breakEvenYears)) * 12)
-    breakEvenYears = math.trunc(breakEvenYears)
-
-    if breakEvenYears < 1: 
-        print(f"Your solar system will break even in {breakEvenMonths} months")
+    
+    if priceInfo.breakEvenYears < 1: 
+        print(f"Your solar system will break even in {priceInfo.breakEvenMonths} months")
     else:
-        print(f"Your solar system will break even in {breakEvenYears} years and {breakEvenMonths} months")
-    # Show Earnings over system lifespan             
-    # System lifespan (months)
-    batteryLifeSpan = round((MAXBATTERYCYCLES / 365))
-    panelLifeSpan = SOLARPANEL_LIFESPAN
-    systemLifeSpan = 0 
-    if batteryLifeSpan > panelLifeSpan:
-        systemLifeSpan = panelLifeSpan
-    else:
-        systemLifeSpan = batteryLifeSpan
-    # earnings in months
-    totalSaving = (systemLifeSpan*priceInfo.yearlySaving)-priceInfo.totalSystemCost
+        print(f"Your solar system will break even in {priceInfo.breakEvenYears} years and {priceInfo.breakEvenMonths} months")
     # price information
     print("Your total solar system cost is $",priceInfo.totalSystemCost)
     print("Your annual savings will be $",priceInfo.yearlySaving)
-    print("Your total savings will be $",totalSaving)
-    print("Your return on investment will be",round((totalSaving/priceInfo.totalSystemCost)*100,1),'%')
+    print("Your total savings will be $",priceInfo.totalSaving)
+    print("Your return on investment will be",priceInfo.returnOnInvestment,'%')
     # display monthly production and monthly consumption in a bar graph
     months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
               ,'Nov','Dec']
