@@ -31,6 +31,7 @@ class SolarSystem:
         self.systemShortFalls : list[float] = []
         self.cityName : str = cityName
         self.solarSizeCoefficient : float = 0
+        self.process_data(10)
 
     def get_charge_and_discharge(self)-> tuple[float,float]:
         """Returns the maximum charge and discharge rate of the solar battery
@@ -86,7 +87,7 @@ class SolarSystem:
         return self.solarSizeCoefficient
 
 
-    def process_data(self,noBatterySizes):
+    def process_data(self,noBatterySizes:int):
         """Populate all fields from the Database
         method call order matters"""
         self.yearlyProduction = self.get_yearly_production()
@@ -125,44 +126,53 @@ class PriceInfo:
         self.totalSaving = round((self.systemLifeSpan*self.yearlySaving)-self.totalSystemCost,2)
         self.returnOnInvestment = round((self.totalSaving/self.totalSystemCost)*100,1)
 
-def analyse_data(data : tuple,priceInfo : PriceInfo):
-    figure,ax = plt.subplots(3,1)
-    # plot system size (kwh) vs shortfall (%) as a percentage of yearly production
-    ax[0].plot([data[3]*(x/len(data[-1])) for x in range(1,len(data[-1])+1)],[(shortfall/data[0])*100 for shortfall in data[-1]])
-    ax[0].set_xlabel('Battery Size (kwh)')
-    ax[0].set_ylabel('Annual shortfall (as % of total)')
-    ax[0].set_yticks([x for x in range(0,70,10)])
-    
-    # Determine the size of the solar system required
-    print("Your system size should be",priceInfo.solarSizeCoefficient,'kw')
-    print("Your battery size should be",data[-2] * priceInfo.solarSizeCoefficient,'kwh')
-    print("The optimal yearly production of your solar system should be",data[0],"kwh")
-
-    
-    if priceInfo.breakEvenYears < 1: 
-        print(f"Your solar system will break even in {priceInfo.breakEvenMonths} months")
-    else:
-        print(f"Your solar system will break even in {priceInfo.breakEvenYears} years and {priceInfo.breakEvenMonths} months")
-    # price information
-    print("Your total solar system cost is $",priceInfo.totalSystemCost)
-    print("Your annual savings will be $",priceInfo.yearlySaving)
-    print("Your total savings will be $",priceInfo.totalSaving)
-    print("Your return on investment will be",priceInfo.returnOnInvestment,'%')
-    # display monthly production and monthly consumption in a bar graph
-    months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
+class Analysis:
+    def __init__(self,priceInfo : PriceInfo) -> None:
+        self.figure,self.ax = plt.subplots(3,1)
+        self.data : tuple = priceInfo.solarSystem.get_tuple()
+        self.priceInfo = priceInfo
+        self.months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
               ,'Nov','Dec']
 
-    monthlyProduction = [x*200 for x in range(1,13)]  
-    monthlyConsumption = [100 for x in range(12)]  
-    production, = ax[1].plot(months,monthlyProduction)
-    consumption, = ax[1].plot(months,monthlyConsumption)
-    ax[1].legend([production,consumption],['A','B'])
+    def print_general_system_info(self):
+        print("Your system size should be",self.priceInfo.solarSizeCoefficient,'kw')
+        print("Your battery size should be",self.priceInfo.solarSystem.idealBatterySize,'kwh')
+        print("The optimal yearly production of your solar system should be",self.priceInfo.solarSystem.yearlyProduction,"kwh")
 
-    #ax[2].pie([panelCost,batteryCost,overHeadCost],labels = ['Panel Cost','Battery Cost','Overhead Cost'],autopct = '%.1f%%')
-    ax[2].pie([priceInfo.panelCost,priceInfo.batteryCost],labels = ['Panel Cost','Battery Cost'],autopct = '%.1f%%')
-    plt.show()
+        if self.priceInfo.breakEvenYears < 1: 
+            print(f"Your solar system will break even in {self.priceInfo.breakEvenMonths} months")
+        else:
+            print(f"Your solar system will break even in {self.priceInfo.breakEvenYears} years and {self.priceInfo.breakEvenMonths} months")
+        # price information
+        print("Your total solar system cost is $",self.priceInfo.totalSystemCost)
+        print("Your annual savings will be $",self.priceInfo.yearlySaving)
+        print("Your total savings will be $",self.priceInfo.totalSaving)
+        print("Your return on investment will be",self.priceInfo.returnOnInvestment,'%')
+
+    def plot_battery_size_against_shortfall(self):
+        self.ax[0].plot([self.data[3]*(x/len(self.data[-1])) for x in range(1,len(self.data[-1])+1)],[(shortfall/self.data[0])*100 for shortfall in self.data[-1]])
+        self.ax[0].set_xlabel('Battery Size (kwh)')
+        self.ax[0].set_ylabel('Annual shortfall (as % of total)')
+        self.ax[0].set_yticks([x for x in range(0,70,10)])    
+    def show_system_price_pie_chart(self):
+        priceInfo = self.priceInfo
+        monthlyProduction = [x*200 for x in range(1,13)]  
+        monthlyConsumption = [100 for x in range(12)]  
+        production, = self.ax[1].plot(self.months,monthlyProduction)
+        consumption, = self.ax[1].plot(self.months,monthlyConsumption)
+        self.ax[1].legend([production,consumption],['A','B'])
+
+        #ax[2].pie([panelCost,batteryCost,overHeadCost],labels = ['Panel Cost','Battery Cost','Overhead Cost'],autopct = '%.1f%%')
+        self.ax[2].pie([priceInfo.panelCost,priceInfo.batteryCost],labels = ['Panel Cost','Battery Cost'],autopct = '%.1f%%')
+
+    def show_info(self):
+        self.plot_battery_size_against_shortfall()
+        self.print_general_system_info()
+        self.show_system_price_pie_chart()
+        plt.show()
+
 if __name__ == '__main__':
     solarsystem = SolarSystem(conn,'multan')
-    solarsystem.process_data(10)
-    analyse_data(solarsystem.get_tuple(),PriceInfo(solarsystem))
-    plt.show()
+    priceInfo = PriceInfo(solarsystem)
+    analysis = Analysis(priceInfo)
+    analysis.show_info()
