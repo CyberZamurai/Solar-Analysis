@@ -1,8 +1,8 @@
 import sqlite3
 import csv
 import io
-
-conn = sqlite3.connect('DB')
+from random import randint
+conn = sqlite3.connect('DBUSSY')
 cursor = conn.cursor()
 
 def insert_into_db(cityName : str , dataPoint : dict) : 
@@ -41,7 +41,7 @@ def populate_city(city : str) -> bool:
                 break
         # Convert the data from now on into a dictionary 
         # filter out the useless lines
-        lines = lines[31:41] 
+        lines = lines[31:] 
         string = '' 
         for line in lines:
             string = string + line + '\n'
@@ -64,7 +64,6 @@ def populate_city(city : str) -> bool:
             insert_into_db(city,hour)
 
         # ensure all data points were entered
-
         entries = cursor.execute(f'select count(*) from {city}').fetchone()[0]
         if entries != len(hours):
             print("Not all data points could be inserted into the database")
