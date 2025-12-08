@@ -19,51 +19,70 @@ MAXBATTERYCYCLES = 3500
 # Panel life span in years
 SOLARPANEL_LIFESPAN = 25
 
-def get_solar_data(cityName : str) -> tuple:
-    #extract max discharge and charge rate based on average daily consumption
-    command = f'''select round(max({cityName}.acOutput - e.avgDailyProd)/1000,3),
-    round(abs(min({cityName}.acOutput - e.avgDailyProd))/1000,3) 
-    from (select avg(acOutput) as avgDailyProd 
-    from {cityName} group by Month,Day) as e,{cityName};'''
-    maxCharge,maxDischarge = cursor.execute(command).fetchone()
+class SolarSystem:
+    """Represents the attributes of a 1KW solar system for a given location"""
+    def __init__(self,conn : sqlite3.Connection, cityName : str) -> None:
+        self.cursor = conn.cursor()
+        self.maxCharge : float  = 0
+        self.maxDischarge : float = 0
+        self.idealBatterySize : float = 0
+        self.yearlyProduction : float= 0 
+        self.systemShortFalls : list[float] = []
+        self.cityName : str = cityName
 
-    #print('Max charge',maxCharge,'kw')
-    #print('Max discharge',maxDischarge,'kw')
-    
-    # select the total discharge(taking into account 
-    # constant consumption) per day
-    # find the highest discharge 
-    # this will give you the required size of the battery
-    # DO NOT TOUCH THIS
-    command = '''select round(ceil(abs(min(p.shortfall)))/1000,3) from (select sum(d.mainOut) as shortfall
-    from (select (e.acOutput-e.AvgOut) as mainOut,e.Day,e.Month from (select 
-    avg(acOutput) over (partition by Day) as AvgOut, acOutput,Month,Day from 
-    multan) as e) as d where d.mainOut < 0 group by d.Month,d.Day) as p ;'''
-    idealBatterySize = cursor.execute(command).fetchone()[0]
-    #print('ideal battery size',idealBatterySize,'kwh')
+    def get_charge_and_discharge(self)-> tuple[float,float]:
+        """Returns the maximum charge and discharge rate of the solar battery
+        in a year"""
+        command = f'''select round(max({self.cityName}.acOutput - e.avgDailyProd)/1000,3),
+        round(abs(min({self.cityName}.acOutput - e.avgDailyProd))/1000,3) 
+        from (select avg(acOutput) as avgDailyProd 
+        from {self.cityName} group by Month,Day) as e,{self.cityName};'''
+        return cursor.execute(command).fetchone()
 
-    # This will show you the yearly shortfall of units for a given system size
-    # replace 3000 with your production
-    command = f'''select round(sum(case when  p.umain > ? then  p.umain-? else 0 end)/1000,3)
-    from (select abs(sum(d.mainOut)) as umain from (select 
-    (e.acOutput-e.AvgOut) as mainOut,e.Day,e.Month from 
-    (select avg(acOutput) over (partition by Day) as AvgOut, acOutput,
-    Month,Day from {cityName}) as e) as d where d.mainOut < 0 group by d.Month,
-    d.Day) as p ;'''
-    noBatterySizes =  10
-    batterySizes = [(idealBatterySize*1000/noBatterySizes)*x for x in range(1,noBatterySizes+1)]
-    systemShortFalls = []
-    for batterySize in batterySizes:
-        systemShortFalls.append(cursor.execute(command,(batterySize,batterySize)).fetchone()[0])
-    
-    #for shortfall in systemSizeShortFalls:
-    #    print(shortfall,'kwh')
-    #print(cursor.execute(command,(3000,3000)).fetchone())
-    #GET the total yearly production
-    command = f'''select round(sum(acOutput)/1000,3) from {cityName}'''
-    yearlyProduction = cursor.execute(command).fetchone()[0]
-    return (yearlyProduction,maxDischarge,maxCharge,idealBatterySize,systemShortFalls)  
+    def get_ideal_battery_size(self) -> float:
+        """Returns the battery size which will ensure no shortfall"""
 
+        command = '''select round(ceil(abs(min(p.shortfall)))/1000,3) from (select sum(d.mainOut) as shortfall
+        from (select (e.acOutput-e.AvgOut) as mainOut,e.Day,e.Month from (select 
+        avg(acOutput) over (partition by Day) as AvgOut, acOutput,Month,Day from 
+        multan) as e) as d where d.mainOut < 0 group by d.Month,d.Day) as p ;'''
+        return cursor.execute(command).fetchone()[0]
+
+    def get_shortfalls(self,noBatterySizes) -> list[float]:
+        """Returns the monthly shortfalls for the increments of the battery size
+        noBatterySizes determines how many increments there should be"""
+
+        command = f'''select round(sum(case when  p.umain > ? then  p.umain-? else 0 end)/1000,3)
+        from (select abs(sum(d.mainOut)) as umain from (select 
+        (e.acOutput-e.AvgOut) as mainOut,e.Day,e.Month from 
+        (select avg(acOutput) over (partition by Day) as AvgOut, acOutput,
+        Month,Day from {self.cityName}) as e) as d where d.mainOut < 0 group by d.Month,
+        d.Day) as p ;'''
+        batterySizes = [(self.idealBatterySize*1000/noBatterySizes)*x for x in range(1,noBatterySizes+1)]
+        systemShortFalls = []
+        for batterySize in batterySizes:
+            systemShortFalls.append(cursor.execute(command,(batterySize,batterySize)).fetchone()[0])
+        return systemShortFalls
+
+    def get_yearly_production(self) -> float:
+        """Returns the annual production of the solar system"""
+
+        command = f'''select round(sum(acOutput)/1000,3) from {self.cityName}'''
+        return cursor.execute(command).fetchone()[0]
+
+    def get_tuple(self) -> tuple [float,float,float,float,list[float]]: 
+        """Returns all the information of the solar system in a format that
+        is used by the legacy code"""
+        return (self.yearlyProduction,self.maxDischarge,self.maxCharge,
+                self.idealBatterySize,self.systemShortFalls)  
+
+    def process_data(self,noBatterySizes):
+        """Populate all fields from the Database
+        method call order matters"""
+        self.maxCharge,self.maxDischarge = self.get_charge_and_discharge()
+        self.idealBatterySize = self.get_ideal_battery_size() 
+        self.systemShortFalls = self.get_shortfalls(noBatterySizes)
+        self.yearlyProduction = self.get_yearly_production()
 
 def analyse_data(data : tuple):
     figure,ax = plt.subplots(3,1)
@@ -122,6 +141,7 @@ def analyse_data(data : tuple):
     ax[2].pie([panelCost,batteryCost],labels = ['Panel Cost','Battery Cost'],autopct = '%.1f%%')
     plt.show()
 if __name__ == '__main__':
-    data = get_solar_data('multan')
-    analyse_data(data)
+    data = SolarSystem(conn,'multan')
+    data.process_data(10)
+    analyse_data(data.get_tuple())
     plt.show()
