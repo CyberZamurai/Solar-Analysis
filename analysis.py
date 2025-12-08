@@ -23,12 +23,14 @@ class SolarSystem:
     """Represents the attributes of a 1KW solar system for a given location"""
     def __init__(self,conn : sqlite3.Connection, cityName : str) -> None:
         self.cursor = conn.cursor()
+        self.solarArraySize : float = 0
         self.maxCharge : float  = 0
         self.maxDischarge : float = 0
         self.idealBatterySize : float = 0
         self.yearlyProduction : float= 0 
         self.systemShortFalls : list[float] = []
         self.cityName : str = cityName
+        self.solarSizeCoefficient : float = 0
 
     def get_charge_and_discharge(self)-> tuple[float,float]:
         """Returns the maximum charge and discharge rate of the solar battery
@@ -66,7 +68,6 @@ class SolarSystem:
 
     def get_yearly_production(self) -> float:
         """Returns the annual production of the solar system"""
-
         command = f'''select round(sum(acOutput)/1000,3) from {self.cityName}'''
         return cursor.execute(command).fetchone()[0]
 
@@ -76,15 +77,37 @@ class SolarSystem:
         return (self.yearlyProduction,self.maxDischarge,self.maxCharge,
                 self.idealBatterySize,self.systemShortFalls)  
 
+    def get_solar_size_coefficient(self) -> float:
+        """Gets the solar size cofficient by matching system production with
+        given bill"""
+        return round(sum(ELECTRIC_BILL) / self.yearlyProduction,2)
+    def get_solar_system_size(self) -> float:
+        """Returns the solar system size adjusted with the solar coefficient"""
+        return self.solarSizeCoefficient
+
+
     def process_data(self,noBatterySizes):
         """Populate all fields from the Database
         method call order matters"""
+        self.yearlyProduction = self.get_yearly_production()
+        self.solarSizeCoefficient = self.get_solar_size_coefficient()
+        self.solarArraySize = self.get_solar_system_size()
+
         self.maxCharge,self.maxDischarge = self.get_charge_and_discharge()
         self.idealBatterySize = self.get_ideal_battery_size() 
+        self.idealBatterySize *= self.solarSizeCoefficient
         self.systemShortFalls = self.get_shortfalls(noBatterySizes)
-        self.yearlyProduction = self.get_yearly_production()
 
-def analyse_data(data : tuple):
+class PriceInfo:
+    def __init__(self,solarSystem :SolarSystem) -> None:
+        self.solarSystem = solarSystem
+        self.solarSizeCoefficient = round(sum(ELECTRIC_BILL) / self.solarSystem.yearlyProduction,2)
+        self.batteryCost = BATTERYPRICE * solarSystem.idealBatterySize
+        self.panelCost = PANELPRICE * self.solarSizeCoefficient 
+        self.overHeadCost  = (self.panelCost + self.batteryCost)* (OVERHEADPRICE/100)
+        self.yearlySaving = round(sum(ELECTRIC_BILL)*ELECTRICITYPRICE,1) 
+        self.totalSystemCost = self.batteryCost + self.panelCost + self.overHeadCost                                                            
+def analyse_data(data : tuple,priceInfo : PriceInfo):
     figure,ax = plt.subplots(3,1)
     # plot system size (kwh) vs shortfall (%) as a percentage of yearly production
     ax[0].plot([data[3]*(x/len(data[-1])) for x in range(1,len(data[-1])+1)],[(shortfall/data[0])*100 for shortfall in data[-1]])
@@ -92,18 +115,12 @@ def analyse_data(data : tuple):
     ax[0].set_ylabel('Annual shortfall (as % of total)')
     ax[0].set_yticks([x for x in range(0,70,10)])
     
-    solarSizeCoefficient = round(sum(ELECTRIC_BILL) / data[0],2)
     # Determine the size of the solar system required
-    batteryCost = BATTERYPRICE * data[-2]
-    panelCost = PANELPRICE * solarSizeCoefficient
-    overHeadCost  = (panelCost + batteryCost)* (OVERHEADPRICE/100)
-    totalSystemCost = batteryCost + panelCost + overHeadCost                                                            
-    yearlySaving = round(sum(ELECTRIC_BILL)*ELECTRICITYPRICE,1) 
-    print("Your system size should be",solarSizeCoefficient,'kw')
-    print("Your battery size should be",data[-2] * solarSizeCoefficient,'kwh')
+    print("Your system size should be",priceInfo.solarSizeCoefficient,'kw')
+    print("Your battery size should be",data[-2] * priceInfo.solarSizeCoefficient,'kwh')
     print("The optimal yearly production of your solar system should be",data[0],"kwh")
 
-    breakEvenYears = totalSystemCost/yearlySaving
+    breakEvenYears = priceInfo.totalSystemCost/priceInfo.yearlySaving
     breakEvenMonths = math.ceil((breakEvenYears - math.trunc(breakEvenYears)) * 12)
     breakEvenYears = math.trunc(breakEvenYears)
 
@@ -121,12 +138,12 @@ def analyse_data(data : tuple):
     else:
         systemLifeSpan = batteryLifeSpan
     # earnings in months
-    totalSaving = (systemLifeSpan*yearlySaving)-totalSystemCost
+    totalSaving = (systemLifeSpan*priceInfo.yearlySaving)-priceInfo.totalSystemCost
     # price information
-    print("Your total solar system cost is $",totalSystemCost)
-    print("Your annual savings will be $",yearlySaving)
+    print("Your total solar system cost is $",priceInfo.totalSystemCost)
+    print("Your annual savings will be $",priceInfo.yearlySaving)
     print("Your total savings will be $",totalSaving)
-    print("Your return on investment will be",round((totalSaving/totalSystemCost)*100,1),'%')
+    print("Your return on investment will be",round((totalSaving/priceInfo.totalSystemCost)*100,1),'%')
     # display monthly production and monthly consumption in a bar graph
     months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
               ,'Nov','Dec']
@@ -138,10 +155,10 @@ def analyse_data(data : tuple):
     ax[1].legend([production,consumption],['A','B'])
 
     #ax[2].pie([panelCost,batteryCost,overHeadCost],labels = ['Panel Cost','Battery Cost','Overhead Cost'],autopct = '%.1f%%')
-    ax[2].pie([panelCost,batteryCost],labels = ['Panel Cost','Battery Cost'],autopct = '%.1f%%')
+    ax[2].pie([priceInfo.panelCost,priceInfo.batteryCost],labels = ['Panel Cost','Battery Cost'],autopct = '%.1f%%')
     plt.show()
 if __name__ == '__main__':
-    data = SolarSystem(conn,'multan')
-    data.process_data(10)
-    analyse_data(data.get_tuple())
+    solarsystem = SolarSystem(conn,'multan')
+    solarsystem.process_data(10)
+    analyse_data(solarsystem.get_tuple(),PriceInfo(solarsystem))
     plt.show()
