@@ -8,13 +8,13 @@ import os
 
 def get_csv(location : str , HEADLESS : bool = True) -> int:
     prefs = {'download.default_directory' : os.getcwd()}
-
+    print('Getting location data')
     chromeOptions = Options()
     chromeOptions.add_experimental_option("prefs",prefs)
     if HEADLESS:
         chromeOptions.add_argument('--headless=new')
 
-    service = Service('../../misc/chromedriver/chromedriver')
+    service = Service('../misc/chromedriver/chromedriver')
     browser = webdriver.Chrome(service=service,options=chromeOptions)
     browser.set_window_size(2560,1440)
 
@@ -33,7 +33,7 @@ def get_csv(location : str , HEADLESS : bool = True) -> int:
     annualProduction = browser.find_element(By.CSS_SELECTOR,'#mainresult').text
     browser.find_element(By.CSS_SELECTOR,'#exportresults > a:nth-child(3)').click()
     while(not os.path.exists('pvwatts_hourly.csv')):
-        pass
+        time.sleep(3)
 
     annualProduction = annualProduction.strip(',')    
     try:
