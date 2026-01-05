@@ -14,7 +14,7 @@ def get_csv(location : str , HEADLESS : bool = True) -> int:
     if HEADLESS:
         chromeOptions.add_argument('--headless=new')
 
-    service = Service('../misc/chromedriver/chromedriver')
+    service = Service('chromedriver/chromedriver')
     browser = webdriver.Chrome(service=service,options=chromeOptions)
     browser.set_window_size(2560,1440)
 

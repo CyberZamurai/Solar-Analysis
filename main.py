@@ -5,7 +5,7 @@ import Analysis
 import time
 # get the location if possible
 try : 
-    location = requests.get('http://ipinifo.io').json()
+    location = requests.get('http://ipinfo.io').json()
     print(f'Your location is {location['country']}, {location['city']}')
 except:
     print('Could not determine your location')
@@ -26,8 +26,9 @@ if db.update_db() == False:
     time.sleep(1)
     if db.update_db() == False:
         print('Could not update location data with current ' \
-        'location for some reason')
+        'location for some reason \n Aborting')
         exit()
 # CSV Data exists and DB has been updated
 print('DB populated with correct data')
+# Present the Analysis
 Analysis.show_analysis(db.conn,location['city'])
