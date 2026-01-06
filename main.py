@@ -1,8 +1,10 @@
 import requests
+import time
+
 from DB import DB
 import DataFetcher
 import Analysis
-import time
+from BiData import save_BI_info
 # get the location if possible
 try : 
     location = requests.get('http://ipinfo.io').json()
@@ -22,7 +24,7 @@ db.init_db()
 
 # Refresh CSV with current location
 if db.update_db() == False:
-    DataFetcher.get_csv(location=f"{location['country']},{location['city']}")    
+    #DataFetcher.get_csv(location=f"{location['country']},{location['city']}")    
     time.sleep(1)
     if db.update_db() == False:
         print('Could not update location data with current ' \
@@ -31,4 +33,8 @@ if db.update_db() == False:
 # CSV Data exists and DB has been updated
 print('DB populated with correct data')
 # Present the Analysis
-Analysis.show_analysis(db.conn,location['city'])
+analysis = {}
+analysis['battery'] = Analysis.show_analysis(db.conn,location['city'],HasBattery=False)
+print("----With a battery :----")
+analysis['noBattery'] = Analysis.show_analysis(db.conn,location['city'],HasBattery=True)
+save_BI_info(analysis,location)

@@ -132,11 +132,11 @@ class PriceInfo:
              listToMul[x] *= self.solarSizeCoefficient
         return listToMul
 
-    def __init__(self,solarSystem :SolarSystem) -> None:
+    def __init__(self,solarSystem :SolarSystem , HasBattery:bool = True) -> None:
         # system related info
+        self.hasBattery = HasBattery                    
         self.solarSystem = solarSystem
         self.solarSizeCoefficient = round(sum(ELECTRIC_BILL) / self.solarSystem.yearlyProduction,2)
-        self.yearlyProduction = self.solarSystem.yearlyProduction * self.solarSizeCoefficient
         self.idealBatterySize = self.solarSystem.idealBatterySize * self.solarSizeCoefficient
         self.solarArraySize = self.solarSizeCoefficient
         self.maxCharge = self.solarSystem.maxCharge * self.solarSizeCoefficient
@@ -144,18 +144,28 @@ class PriceInfo:
         self.shortFalls = self.scale_list(self.solarSystem.systemShortFalls)
         self.batterySizes = self.solarSystem.batterySizes[:]
         self.noBatteryProduction = self.solarSystem.batteryLessProduction * self.solarSizeCoefficient
-        self.monthlyProduction = self.scale_list(self.solarSystem.monthlyProduction[:])
+        if HasBattery:
+            self.monthlyProduction = self.scale_list(self.solarSystem.monthlyProduction[:])
+        else:
+            self.monthlyProduction = self.scale_list(self.solarSystem.batteryLessMonthlyProduction[:])
+
+        self.yearlyProduction = sum(self.monthlyProduction) 
         self.batteryLessMonthlyProduction = self.scale_list(self.solarSystem.batteryLessMonthlyProduction[:])
+
+        self.monthlyConsumption = ELECTRIC_BILL
         for x in range(len(self.batterySizes)):
             self.batterySizes[x] *= self.solarSizeCoefficient
             self.batterySizes[x] /= 1000 
             self.batterySizes[x] = round(self.batterySizes[x]) 
 
         # system related costs
-        self.batteryCost = BATTERYPRICE * self.idealBatterySize
+        if HasBattery:
+            self.batteryCost = BATTERYPRICE * self.idealBatterySize
+        else:
+            self.batteryCost = 0
         self.panelCost = PANELPRICE * self.solarSizeCoefficient 
         self.overHeadCost  = (self.panelCost + self.batteryCost)* (OVERHEADPRICE/100)
-        self.yearlySaving = round(sum(ELECTRIC_BILL)*ELECTRICITYPRICE,1) 
+        self.yearlySaving = round(sum(self.monthlyProduction)*ELECTRICITYPRICE,1) 
         self.totalSystemCost = round(self.batteryCost + self.panelCost + self.overHeadCost,2)                                                               
 
         #Return on investment
@@ -166,10 +176,13 @@ class PriceInfo:
         batteryLifeSpan = round((MAXBATTERYCYCLES / 365))
         panelLifeSpan = SOLARPANEL_LIFESPAN
         self.systemLifeSpan = 0 
-        if batteryLifeSpan > panelLifeSpan:
-            self.systemLifeSpan = panelLifeSpan
+        if HasBattery:
+            if batteryLifeSpan > panelLifeSpan:
+                self.systemLifeSpan = panelLifeSpan
+            else:
+                self.systemLifeSpan = batteryLifeSpan
         else:
-            self.systemLifeSpan = batteryLifeSpan
+            self.systemLifeSpan = panelLifeSpan
         # earnings in months
         self.totalSaving = round((self.systemLifeSpan*self.yearlySaving)-self.totalSystemCost,2)
         self.returnOnInvestment = round((self.totalSaving/self.totalSystemCost)*100,1)
@@ -183,7 +196,8 @@ class Analysis:
 
     def print_general_system_info(self):
         print("Your system size should be",self.priceInfo.solarArraySize,'kw')
-        print("Your battery size should be",round(self.priceInfo.idealBatterySize,2),'kwh')
+        if self.priceInfo.hasBattery:
+            print("Your battery size should be",round(self.priceInfo.idealBatterySize,2),'kwh')
         print("The optimal yearly production of your solar system should be",self.priceInfo.yearlyProduction,"kwh")
 
         if self.priceInfo.breakEvenYears < 1: 
@@ -222,14 +236,15 @@ class Analysis:
         self.print_general_system_info()
         self.show_system_price_pie_chart()
         self.show_monthly_production_and_consumption()
-        plt.show()
+        #plt.show()
 
-def show_analysis(conn : sqlite3.Connection,cityName : str):
+def show_analysis(conn : sqlite3.Connection,cityName : str, HasBattery:bool  = True) -> Analysis:
     conn = sqlite3.connect('DB')
     solarsystem = SolarSystem(conn,cityName)
-    priceInfo = PriceInfo(solarsystem)
+    priceInfo = PriceInfo(solarsystem, HasBattery = HasBattery)
     analysis = Analysis(priceInfo)
     analysis.show_info()
+    return analysis
 
 if __name__ == '__main__':
     conn = sqlite3.connect('DB')
