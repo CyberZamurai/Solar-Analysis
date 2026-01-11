@@ -1,0 +1,14 @@
+Attribute,value
+InitialCost,2086.5
+TotalSavings,4522.5
+ROI,2.168
+OptimalSystemSize,3.25
+OptimalBatterySize,11.78125
+AnnualProduction,3304.742675
+PanelCost,325.0
+BatteryCost,1413.75
+OverheadCost,347.75
+AnnualSavings,660.9
+LifeSpan,10
+MaxDischarge,0.9262499999999999
+MaxCharge,2.7072499999999997
